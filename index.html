@@ -124,7 +124,8 @@ details[open] summary{margin-bottom:6px}
 <script>
 /* ---------- dates ---------- */
 const D=(y,m,d)=>new Date(y,m-1,d);
-const START=D(2026,11,25), ANCHOR=D(2026,11,29);
+// START is the day of the last reset: the first shop + prep, on any weekday. After it, Sun/Wed as usual.
+const START=D(2026,11,30), ANCHOR=D(2026,11,29);
 const sod=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
 const add=(d,n)=>{const x=sod(d);x.setDate(x.getDate()+n);return x};
 const diff=(a,b)=>Math.round((sod(a)-sod(b))/864e5);
@@ -170,14 +171,15 @@ const FRESH={
   leaves:{label:'a handful of leaves (30 g)',...it('Mixed leaves or Feldsalat',30,'g','veg'),kcal:5,p:1},
   cherry:{label:'100 g cherry tomatoes',...it('Cherry tomatoes',100,'g','veg'),kcal:20,p:1}
 };
+// One sauce per half-week (sunSauce / wedSauce below). Each recipe makes at least 6 tbsp = 3 bowls.
 const SAUCE={
   teriyaki:{name:'teriyaki',kcal:60,r:'4 tbsp soy, 2 tbsp honey, 1 tbsp rice vinegar, 1 tsp grated ginger, 1 tsp cornstarch stirred into a little water. Simmer 2 min until glossy.',shop:[it('Ginger',1,'piece','veg')],pantry:['Soy sauce','Honey','Rice vinegar','Cornstarch']},
-  gochujang:{name:'gochujang-honey',kcal:70,r:'2 tbsp gochujang, 1 tbsp honey, 1 tbsp soy, 1 tbsp rice vinegar, 1 tsp sesame oil. Stir.',shop:[],pantry:['Gochujang','Honey','Soy sauce','Rice vinegar','Sesame oil']},
+  gochujang:{name:'gochujang-honey',kcal:70,r:'3 tbsp gochujang, 1 tbsp honey, 1 tbsp soy, 1 tbsp rice vinegar, 1 tsp sesame oil. Stir.',shop:[],pantry:['Gochujang','Honey','Soy sauce','Rice vinegar','Sesame oil']},
   chimichurri:{name:'chimichurri',kcal:110,r:'1 bunch parsley chopped fine, 2 garlic cloves, 3 tbsp olive oil, 1 tbsp red wine vinegar, a pinch of chili flakes, 1 tsp oregano, salt.',shop:[it('Parsley',1,'bunch','veg'),it('Garlic',2,'clove','veg')],pantry:['Olive oil','Red wine vinegar','Chili flakes','Oregano']},
   peanut:{name:'peanut-lime',kcal:110,r:'3 tbsp peanut butter, 2 tbsp soy, juice of 1 lime, 1 tsp honey, 3–4 tbsp hot water. Whisk smooth.',shop:[it('Limes',1,'x','veg')],pantry:['Peanut butter','Soy sauce','Honey']},
   curryyog:{name:'curry yogurt',kcal:50,r:'150 g Greek yogurt, 1 tsp curry powder, a squeeze of lemon, salt.',shop:[it('Greek yogurt',150,'g','chilled'),it('Lemons',0.5,'x','veg')],pantry:['Curry powder']},
   yoggarlic:{name:'yogurt-garlic-lemon',kcal:50,r:'150 g Greek yogurt or Skyr, 1 grated garlic clove, juice of ½ lemon, salt, herbs.',shop:[it('Greek yogurt',150,'g','chilled'),it('Garlic',1,'clove','veg'),it('Lemons',0.5,'x','veg')],pantry:[]},
-  soyginger:{name:'soy-ginger-sesame',kcal:60,r:'3 tbsp soy, 1 tbsp rice vinegar, 1 tbsp sesame oil, 1 tsp grated ginger, 1 tsp honey, 1 sliced spring onion.',shop:[it('Ginger',1,'piece','veg'),it('Spring onions',1,'x','veg')],pantry:['Soy sauce','Rice vinegar','Sesame oil','Honey']},
+  soyginger:{name:'soy-ginger-sesame',kcal:60,r:'4 tbsp soy, 1 tbsp rice vinegar, 1 tbsp sesame oil, 1 tsp grated ginger, 1 tsp honey, 1 sliced spring onion.',shop:[it('Ginger',1,'piece','veg'),it('Spring onions',1,'x','veg')],pantry:['Soy sauce','Rice vinegar','Sesame oil','Honey']},
   tahini:{name:'tahini-lemon',kcal:100,r:'3 tbsp tahini, juice of 1 lemon, 1 garlic clove, water to thin, salt.',shop:[it('Lemons',1,'x','veg'),it('Garlic',1,'clove','veg')],pantry:['Tahini']},
   sweetchili:{name:'sweet chili',kcal:50,r:'4 tbsp sweet chili sauce, juice of ½ lime.',shop:[it('Limes',0.5,'x','veg')],pantry:['Sweet chili sauce']},
   pesto:{name:'pesto',kcal:100,r:'Your own pesto, or 1.5 tbsp from a jar per bowl.',shop:[],pantry:['Pesto (or make your own)']},
@@ -219,65 +221,84 @@ const QUICK={
 };
 const TRAY_SEC={'Frozen veg mix':'frozen','Sweetcorn (tin)':'dry'};
 const APPROX={'Peppers':150,'Carrots':100,'Zucchini':250,'Aubergine':300,'Red onions':150};
-const B=(b,p,s,f,style,noCook)=>({b,p,s,f,style,noCook:!!noCook});
+const B=(b,p,f,style,noCook)=>({b,p,f,style,noCook:!!noCook});
+// bowls: Mon, Tue, Wed (sunSauce), then Thu, Fri, Sat (wedSauce)
 const WEEKS=[
-  {sunPot:'chili',wedPot:'dal',
+  {sunPot:'chili',wedPot:'dal',sunSauce:'gochujang',wedSauce:'yoggarlic',
    sunTray:[['Carrots',300],['Zucchini',300],['Mushrooms',300]],
    wedTray:[['Green beans',300],['Peppers',300]],
-   bowls:[B('jasmine','salmon','teriyaki',['avo','edamame'],'Japanese salmon bowl'),
-          B('shortgrain','chicken','gochujang',['cuc','spring'],'Korean chicken bowl'),
-          B('jasmine','chicken','chimichurri',['tomato','corn'],'Mexican-style chicken bowl'),
-          B('jasmine','prawns','peanut',['carrot','pepper'],'Thai-style prawn bowl'),
-          B('basmati','chicken','curryyog',['cuc','leaves'],'Indian-style chicken bowl'),
-          B('wraps','eggs','yoggarlic',['leaves','tomato'],'Egg wraps',1)]},
-  {sunPot:'teriyaki',wedPot:'jpcurry',
+   bowls:[B('jasmine','salmon',['avo','edamame'],'Korean salmon bowl'),
+          B('shortgrain','chicken',['cuc','spring'],'Korean chicken bowl'),
+          B('jasmine','chicken',['corn','spring','leaves'],'Korean chicken and corn bowl'),
+          B('jasmine','prawns',['carrot','pepper'],'Garlic-lemon prawn bowl'),
+          B('basmati','chicken',['cuc','leaves'],'Garlic-lemon chicken bowl'),
+          B('wraps','eggs',['leaves','tomato'],'Egg wraps',1)]},
+  {sunPot:'teriyaki',wedPot:'jpcurry',sunSauce:'tahini',wedSauce:'sriracha',
    sunTray:[['Peppers',300],['Red onions',150],['Cherry tomatoes',200],['Zucchini',250]],
    wedTray:[['Frozen veg mix',300],['Mushrooms',300]],
-   bowls:[B('shortgrain','chicken','soyginger',['edamame','radish'],'Sesame chicken bowl'),
-          B('brown','chickfeta','tahini',['tomato','leaves'],'Chickpea and feta bowl'),
-          B('jasmine','smoked','sweetchili',['spring','carrot'],'Sweet chili tofu bowl'),
-          B('brown','prawns','gochujang',['avo','cuc'],'Korean prawn bowl'),
-          B('potatoes','chicken','pesto',['cherry','leaves'],'Pesto chicken bowl'),
-          B('wraps','tuna','sriracha',['leaves','corn','pepper'],'Tuna wraps',1)]},
-  {sunPot:'fajita',wedPot:'curry',
+   bowls:[B('shortgrain','chicken',['edamame','radish'],'Tahini chicken bowl'),
+          B('brown','chickfeta',['tomato','leaves'],'Chickpea and feta bowl'),
+          B('jasmine','smoked',['spring','carrot'],'Tahini smoked tofu bowl'),
+          B('brown','prawns',['avo','cuc'],'Spicy prawn bowl'),
+          B('potatoes','chicken',['cherry','leaves'],'Spicy chicken potato bowl'),
+          B('wraps','tuna',['leaves','corn','pepper'],'Tuna wraps',1)]},
+  {sunPot:'fajita',wedPot:'curry',sunSauce:'soyginger',wedSauce:'tzatziki',
    sunTray:[['Zucchini',300],['Carrots',300],['Green beans',300]],
    wedTray:[['Aubergine',300],['Peppers',200],['Red onions',100]],
-   bowls:[B('shortgrain','salmon','soyginger',['edamame','radish'],'Sesame salmon bowl'),
-          B('potatoes','halloumi','tzatziki',['tomato','cuc'],'Greek halloumi bowl'),
-          B('shortgrain','tofu','gochujang',['cuc','spring'],'Korean tofu bowl'),
-          B('jasmine','prawns','peanut',['pepper','carrot'],'Thai-style prawn bowl'),
-          B('potatoes','chicken','tzatziki',['tomato','cuc'],'Greek chicken bowl'),
-          B('wraps','tuna','sriracha',['leaves','corn','pepper'],'Tuna wraps',1)]}
+   bowls:[B('shortgrain','salmon',['edamame','radish'],'Sesame salmon bowl'),
+          B('shortgrain','tofu',['cuc','spring'],'Sesame tofu bowl'),
+          B('jasmine','prawns',['pepper','carrot'],'Sesame prawn bowl'),
+          B('potatoes','halloumi',['tomato','cuc'],'Greek halloumi bowl'),
+          B('potatoes','chicken',['tomato','cuc'],'Greek chicken bowl'),
+          B('wraps','tuna',['leaves','corn','pepper'],'Tuna tzatziki wraps',1)]}
 ];
 const FIXED_WEEK=[it('Skyr',1400,'g','chilled'),it('Milk',3,'L','chilled'),it('Bananas',14,'x','veg')];
+// What was at home on START. Used up prep by prep and taken off the shopping lists, until the date given.
+const STOCK=[
+  {n:'Eggs',u:'x',q:18,label:'18 eggs',until:D(2026,12,13)},
+  {n:'Carrots',u:'g',q:500,label:'5 carrots',until:D(2026,12,9)},
+  {n:'Spring onions',u:'x',q:6,label:'1 bunch',until:D(2026,12,4)},
+  {n:'Mixed leaves or Feldsalat',u:'g',q:125,label:'1 pack',until:D(2026,12,1),tip:'Goes off first: eat the rest as a side salad with dinner.'}
+];
 const FIXED_PANTRY=['Oats','Protein powder','Peanut butter','Nuts','Jam','Creatine'];
 
 /* ---------- storage ---------- */
 const KEY='mealprep.v1';
 let store={skip:{},chk:{}};
-try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);store={skip:p.skip||{},chk:p.chk||{}}}}catch(e){}
+try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);store={skip:p.skip||{},chk:p.chk||{},reset:p.reset}}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+// first open after a reset: drop old shopping ticks and eating-out marks from before START
+if(store.reset!==iso(START)){
+  store.chk={};store.reset=iso(START);
+  Object.keys(store.skip).forEach(k=>{if(k.slice(0,10)<iso(START))delete store.skip[k]});
+  save();
+}
 const isSkip=k=>!!store.skip[k];
 
 /* ---------- plan logic ---------- */
 const weekIdx=sun=>((Math.floor(diff(sun,ANCHOR)/7)%3)+3)%3;
-const isSessionDay=d=>(d.getDay()===0||d.getDay()===3)&&sod(d)>=START;
-const nextSession=d=>add(d,d.getDay()===0?3:4);
-const prevSession=d=>add(d,d.getDay()===0?-4:-3);
+const isStart=d=>iso(d)===iso(START);
+const isSessionDay=d=>isStart(d)||((d.getDay()===0||d.getDay()===3)&&sod(d)>=START);
+const nextSession=d=>add(d,d.getDay()<3?3-d.getDay():7-d.getDay());
+const prevSession=d=>{if(sod(d)<=START)return add(START,-1);const p=add(d,d.getDay()===0?-4:-3);return p<START?START:p};
 const shopDate=d=>d.getDay()===0?add(d,-1):sod(d);
 
 function session(date){
   date=sod(date);
   if(!isSessionDay(date))return null;
-  const type=date.getDay()===0?'sun':'wed';
-  const sun=type==='sun'?date:add(date,-3);
+  const type=date.getDay()<3?'sun':'wed';
+  const sun=add(date,-date.getDay());
   const w=WEEKS[weekIdx(sun)];
-  const idx=type==='sun'?[0,1,2]:[3,4,5];
-  const bowls=idx.map((bi,i)=>{const day=add(date,i+1);return {...w.bowls[bi],day,key:iso(day)+'|lunch'}});
+  const sauce=type==='sun'?w.sunSauce:w.wedSauce;
+  const half=(type==='sun'?[0,1,2]:[3,4,5]).map(bi=>{const day=add(sun,bi+1);return {...w.bowls[bi],s:sauce,day,key:iso(day)+'|lunch'}});
+  const bowls=half.filter(b=>b.day>date);
+  // a late start (reset) skips the nights already gone; the last night is the freezer one
+  const nights=(type==='sun'?[0,2,4]:[3,5,8]).map(n=>add(sun,n));
+  const dinners=[date,...nights.filter(n=>n>date)].map(d=>({date:d,frozen:iso(d)===iso(nights[2])}));
   const extras=[];
   if(iso(date)==='2026-11-25'){const day=D(2026,11,26);extras.push({...QUICK.friedrice,day,key:iso(day)+'|dinner'})}
   return {date,type,week:weekIdx(sun)+1,bowls,potKey:type==='sun'?w.sunPot:w.wedPot,
-    potNights:[date,add(date,2)],tray:type==='sun'?w.sunTray:w.wedTray,extras};
+    dinners,tray:type==='sun'?w.sunTray:w.wedTray,trayBowls:half.filter(b=>!b.noCook).length,extras};
 }
 /* Carry-over model: every prep cooks the normal amount (3 bowls, 3 pot portions).
    A meal marked "eating out" leaves its box/portion over; it goes to the freezer and
@@ -295,8 +316,8 @@ function buildSim(horizon){
     const lunch=s.bowls.map((b,i)=>{const lo=inL[i];
       return lo?{...lo.bowl,day:b.day,key:b.key,leftover:{from:lo.from,tray:lo.tray}}:{...b,leftover:null,tray:s.tray}});
     const nD=Math.min(inD.length,3);
-    const dinner=[sd,add(sd,2),add(sd,s.type==='sun'?4:5)].map((d,i)=>{const lo=inD[i-(3-nD)];
-      return {date:d,key:iso(d)+'|dinner',potKey:lo?lo.potKey:s.potKey,leftover:lo?{from:lo.from}:null,frozen:i===2}});
+    const dinner=s.dinners.map(({date:d,frozen},i)=>{const lo=inD[i-(s.dinners.length-nD)];
+      return {date:d,key:iso(d)+'|dinner',potKey:lo?lo.potKey:s.potKey,leftover:lo?{from:lo.from}:null,frozen}});
     const r={s,lunch,dinner,inL:inL.slice(0,3),inD:inD.slice(0,nD)};
     res[id]=r;
     lunch.forEach(sl=>{byKey[sl.key]={slot:sl,r};
@@ -310,9 +331,8 @@ function buildSim(horizon){
 function calc(s){
   const r=SIM.res[iso(s.date)];
   const eaten=r.lunch.filter(b=>!b.leftover);
-  const allCooked=s.bowls.filter(b=>!b.noCook).length;
   const cooked=eaten.filter(b=>!b.noCook).length;
-  const trayF=allCooked?cooked/allCooked:0;
+  const trayF=s.trayBowls?cooked/s.trayBowls:0;
   const potSlots=r.dinner.filter(d=>!d.leftover);
   const portions=potSlots.length;
   const tray=s.tray.map(([n,g])=>[n,Math.round(g*trayF/10)*10]).filter(t=>t[1]>0);
@@ -327,7 +347,7 @@ function bowlNums(b){
 function mealsFor(d){
   d=sod(d);const dw=d.getDay();const out={lunch:{kind:'none'},dinner:{kind:'none'}};
   if(d<START)return out;
-  if(dw===0)out.lunch={kind:'free'};
+  if(dw===0||isStart(d))out.lunch={kind:'free'};
   else{const e=SIM.byKey[iso(d)+'|lunch'];if(e)out.lunch={kind:'bowl',bowl:e.slot,s:e.r.s}}
   const key=iso(d)+'|dinner';
   if(iso(d)==='2026-11-26'){out.dinner={kind:'quick',q:QUICK.friedrice,key};return out}
@@ -340,10 +360,11 @@ function mealsFor(d){
   else out.dinner={kind:'pot',pot,fresh:iso(e.r.s.date)===iso(d),key};
   return out;
 }
+const bowlDays=s=>[...new Set([s.bowls[0],s.bowls[s.bowls.length-1]].map(b=>fmt(b.day,{weekday:'short'})))].join('–');
 function trayNames(s){return s.tray.map(t=>t[0].toLowerCase()).join(', ')}
 
 /* ---------- shopping ---------- */
-function shopping(s){
+function needs(s){
   const c=calc(s),map=new Map(),pantry=new Set(['Oil','Salt & pepper']);
   const addI=(x,f,forLabel)=>{const q=x.q*f;if(q<=0)return;const k=x.n+'|'+x.u;
     const e=map.get(k)||{n:x.n,u:x.u,s:x.s,q:0,for:new Set()};e.q+=q;if(forLabel)e.for.add(forLabel);map.set(k,e)};
@@ -357,17 +378,30 @@ function shopping(s){
     if(c.pot.riceG)addI(it('Jasmine rice',c.pot.riceG*c.portions,'g','dry'),1,c.pot.name);
     c.pot.pantry.forEach(p=>pantry.add(p))}
   c.extras.forEach(x=>{x.items.forEach(i=>addI(i,1,x.name));x.pantry.forEach(p=>pantry.add(p))});
-  if(s.type==='sun'){FIXED_WEEK.forEach(x=>addI(x,1,'breakfast & shake'));FIXED_PANTRY.forEach(p=>pantry.add(p))}
+  if(s.type==='sun'){const f=(7-s.date.getDay())/7;FIXED_WEEK.forEach(x=>addI(x,f,'breakfast & shake'));FIXED_PANTRY.forEach(p=>pantry.add(p))}
+  return {map,pantry,c};
+}
+/* Take from the stock what this prep needs; changes both the stock and the needs */
+function takeStock(stock,map,date){
+  return stock.filter(x=>x.q>0&&x.until>=date).map(x=>{
+    const e=map.get(x.n+'|'+x.u),had=x.q,use=e?Math.min(x.q,e.q):0;
+    if(use){x.q-=use;e.q-=use;if(e.q>0)e.home=use}
+    return {...x,had,use,for:use?[...e.for]:[]}});
+}
+function shopping(s){
+  const stock=STOCK.map(x=>({...x}));
+  for(let d=START;d<s.date;d=nextSession(d))takeStock(stock,needs(session(d)).map,d);
+  const {map,pantry,c}=needs(s),home=takeStock(stock,map,s.date);
   const groups={};SEC_ORDER.forEach(k=>groups[k]=[]);
-  [...map.values()].forEach(e=>groups[e.s].push(e));
+  [...map.values()].filter(e=>e.q>0).forEach(e=>groups[e.s].push(e));
   SEC_ORDER.forEach(k=>groups[k].sort((a,b)=>a.n.localeCompare(b.n)));
-  return {groups,pantry:[...pantry].sort(),c};
+  return {groups,pantry:[...pantry].sort(),c,home};
 }
 function amt(e){
   const q=e.q;
   if(e.u==='g'){if(q>=1000)return (Math.round(q/100)/10)+' kg';const g=q>=50?Math.round(q/10)*10:Math.round(q);
     return g+' g'+(APPROX[e.n]?` · ≈${Math.max(1,Math.round(q/APPROX[e.n]))}`:'')}
-  if(e.u==='L')return q+' L';
+  if(e.u==='L')return Math.ceil(q-1e-9)+' L';
   const n=Math.ceil(q-1e-9);
   if(e.u==='tin')return n+(n===1?' tin':' tins');
   if(e.u==='clove')return n+(n===1?' clove':' cloves');
@@ -414,7 +448,7 @@ const toggle=(key,sk,msg=CARRY_MSG)=>`<button class="toggle" data-skip="${key}" 
 function dinnerCard(m){
   const d=m.dinner,sk=d.key?isSkip(d.key):false;
   const head=(k,p)=>`<div class="meal-h"><span class="meal-t">Dinner</span><span class="kc">${k?`~${k} kcal${p?` · ${p} g protein`:''}`:''}</span></div>`;
-  if(d.kind==='none')return `<div class="meal fixed">${head()}<div class="sub">Plan starts Wed 25 Nov.</div></div>`;
+  if(d.kind==='none')return `<div class="meal fixed">${head()}<div class="sub">Plan starts ${fmt(START)}.</div></div>`;
   if(d.kind==='pasta')return `<div class="meal${sk?' skipped':''}">${head(800)}<div class="meal-name">Pasta night</div><div class="add">Your own. 125–150 g dry pasta keeps it at ~800 kcal.</div>${toggle(d.key,sk,'Nothing to carry over.')}</div>`;
   if(d.kind==='quick'){const q=d.q;return `<div class="meal${sk?' skipped':''}">${head(q.kcal,q.p)}<div class="meal-name">${q.name}</div>
     <ul class="comp">${q.comp.map(r=>`<li><span class="q">${r[0]}</span><span>${r[1]}</span></li>`).join('')}</ul>
@@ -450,6 +484,7 @@ function renderToday(){
   if(tm.lunch.kind==='bowl'&&!tm.lunch.bowl.leftover&&tm.lunch.bowl.p==='prawns'&&!isSkip(tm.lunch.bowl.key))notes.push('Tonight: move <b>150 g prawns</b> to the fridge for tomorrow\'s lunch.');
   const qk=tm.dinner.kind==='quick'&&!isSkip(tm.dinner.key);
   if(qk)notes.push('Tonight: move <b>100 g prawns</b> to the fridge for tomorrow\'s fried rice.');
+  const shopFor=[d,add(d,1)].find(x=>isSessionDay(x)&&iso(shopDate(x))===iso(d));
   const days=[...Array(7)].map((_,i)=>add(wkStart,i));
   const canPrev=add(wkStart,-1)>=add(START,-START.getDay());
   document.getElementById('v-today').innerHTML=`
@@ -459,12 +494,12 @@ function renderToday(){
     <div class="strip">${days.map(x=>`<button class="day${iso(x)===iso(d)?' sel':''}${iso(x)===iso(TODAY)?' today':''}${isSessionDay(x)?' prep':''}" data-day="${iso(x)}" aria-label="${fmtLong(x)}">
       <span class="dw">${fmt(x,{weekday:'short'}).slice(0,2)}</span><span class="dn">${x.getDate()}</span><span class="dot"></span></button>`).join('')}</div>
     <div class="total"><span class="sub">Planned today</span><span><b>~${tk.toLocaleString('en-GB')}</b> <span class="sub">kcal · ${tp} g protein</span></span></div>
-    ${s?`<div class="note cta"><span><b>Prep day.</b> ${s.type==='sun'?'Bowls Mon–Wed':'Bowls Thu–Sat'} and ${POT[s.potKey].name.toLowerCase()}.</span><button class="link-btn" data-go="prep" data-sess="${iso(d)}">Prep plan</button></div>`:''}
-    ${(d.getDay()===6||d.getDay()===3)&&isSessionDay(d.getDay()===6?add(d,1):d)?`<div class="note cta"><span><b>Shopping day.</b></span><button class="link-btn" data-go="shop" data-sess="${iso(d.getDay()===6?add(d,1):d)}">Shopping list</button></div>`:''}
+    ${s?`<div class="note cta"><span><b>Prep day.</b> Bowls ${bowlDays(s)} and ${POT[s.potKey].name.toLowerCase()}.</span><button class="link-btn" data-go="prep" data-sess="${iso(d)}">Prep plan</button></div>`:''}
+    ${shopFor?`<div class="note cta"><span><b>Shopping day.</b></span><button class="link-btn" data-go="shop" data-sess="${iso(shopFor)}">Shopping list</button></div>`:''}
     ${notes.length?`<div class="note">${notes.map(n=>`<span>${n}</span>`).join('')}</div>`:''}
     <div class="meal fixed"><div class="meal-h"><span class="meal-t">Breakfast</span><span class="kc">~800 kcal · 60 g protein</span></div>
       <div class="sub">200 g Skyr, 80 g oats, 1 scoop protein, 1 banana, 20 g nuts, jam</div></div>
-    ${m.lunch.kind==='bowl'?bowlCard(m.lunch.bowl,m.lunch.s,m.lunch.bowl.key):`<div class="meal fixed"><div class="meal-h"><span class="meal-t">Lunch</span></div><div class="sub">${m.lunch.kind==='free'?'Free: prep day, eat what you like.':'Plan starts Thu 26 Nov.'}</div></div>`}
+    ${m.lunch.kind==='bowl'?bowlCard(m.lunch.bowl,m.lunch.s,m.lunch.bowl.key):`<div class="meal fixed"><div class="meal-h"><span class="meal-t">Lunch</span></div><div class="sub">${m.lunch.kind==='free'?'Free: prep day, eat what you like.':`Plan starts ${fmt(START)}.`}</div></div>`}
     <div class="meal fixed"><div class="meal-h"><span class="meal-t">Afternoon shake</span><span class="kc">~750 kcal · 50 g protein</span></div>
       <div class="sub">400 ml milk, 1 scoop protein, 1 banana, 20 g peanut butter, 40 g oats</div></div>
     ${dinnerCard(m)}
@@ -477,19 +512,21 @@ function renderShop(){
   let total=0,done=0;
   const rows=SEC_ORDER.filter(k=>sh.groups[k].length).map(k=>`<div class="card"><h3>${S[k]}</h3><div>${sh.groups[k].map(e=>{
       const ck=`${id}|${e.n}`,on=!!store.chk[ck];total++;if(on)done++;const fid='c'+btoa(unescape(encodeURIComponent(ck))).replace(/[^a-z0-9]/gi,'');
-      return `<div class="row${on?' done':''}"><input type="checkbox" id="${fid}" data-chk="${ck}" ${on?'checked':''}><label for="${fid}"><span class="nm">${e.n}<span class="for">${[...e.for].join(', ')}</span></span><span class="amt">${amt(e)}</span></label></div>`}).join('')}</div></div>`).join('');
-  const firstSat=s.type==='sun'&&(sd.getDate()<=7||id==='2026-11-29');
+      return `<div class="row${on?' done':''}"><input type="checkbox" id="${fid}" data-chk="${ck}" ${on?'checked':''}><label for="${fid}"><span class="nm">${e.n}<span class="for">${[...e.for].join(', ')}${e.home?` · on top of the ${amt({...e,q:e.home})} at home`:''}</span></span><span class="amt">${amt(e)}</span></label></div>`}).join('')}</div></div>`).join('');
+  const firstSat=s.type==='sun'&&(sd.getDate()<=7||isStart(s.date));
   document.getElementById('v-shop').innerHTML=`
   <div class="wrap">
-    <div class="head"><div><div class="eyebrow">${iso(sd)===iso(TODAY)?'Today':fmt(sd,{weekday:'long'})} · for ${s.type==='sun'?'Sunday':'Wednesday'} prep</div><h1>${fmt(sd,{day:'numeric',month:'long'})}</h1></div>
+    <div class="head"><div><div class="eyebrow">${iso(sd)===iso(TODAY)?'Today':fmt(sd,{weekday:'long'})} · for ${fmt(s.date,{weekday:'long'})} prep</div><h1>${fmt(sd,{day:'numeric',month:'long'})}</h1></div>
       <div class="navbtns"><button class="icon-btn" data-shop="-1" aria-label="Previous list" ${prevSession(shopS)>=START?'':'disabled'}>‹</button><button class="icon-btn" data-shop="1" aria-label="Next list">›</button></div></div>
-    <div class="sub">${sh.c.eaten.length} ${sh.c.eaten.length===1?'bowl':'bowls'}${s.type==='sun'?' (Mon–Wed)':' (Thu–Sat)'}, ${sh.c.portions?`${sh.c.pot.name.toLowerCase()} (${sh.c.portions} portions)`:'no dinner pot'}${s.type==='sun'?', plus the week\'s breakfast and shake':''}.${sh.c.inL.length+sh.c.inD.length?` Leftovers in the freezer cover ${sh.c.inL.length+sh.c.inD.length} ${sh.c.inL.length+sh.c.inD.length===1?'meal':'meals'}, so this list is smaller.`:' Normal quantities. Eating out later just leaves a portion for the next prep.'}</div>
+    <div class="sub">${sh.c.eaten.length} ${sh.c.eaten.length===1?'bowl':'bowls'} (${bowlDays(s)}), ${sh.c.portions?`${sh.c.pot.name.toLowerCase()} (${sh.c.portions} portions)`:'no dinner pot'}${s.type==='sun'?', plus the week\'s breakfast and shake':''}.${sh.c.inL.length+sh.c.inD.length?` Leftovers in the freezer cover ${sh.c.inL.length+sh.c.inD.length} ${sh.c.inL.length+sh.c.inD.length===1?'meal':'meals'}, so this list is smaller.`:' Normal quantities. Eating out later just leaves a portion for the next prep.'}</div>
     <div class="total"><span class="sub">${done} of ${total} in the basket</span><button class="ghost" data-reset="${id}">Untick all</button></div>
     <div class="progress" aria-hidden="true"><span style="width:${total?done/total*100:0}%"></span></div>
     ${rows}
+    ${sh.home.length?`<div class="card"><div class="sec-t"><h3>Already at home</h3><span class="sub">not on the list</span></div><div>${sh.home.map(x=>
+      `<div class="row"><span class="nm">${x.n==='Mixed leaves or Feldsalat'?'Feldsalat':x.n}<span class="for">${x.use?`Uses ${amt({...x,q:x.use})}: ${x.for.join(', ')}.`:'Not needed for this prep.'}${x.tip?' '+x.tip:''}</span></span><span class="amt">${isStart(s.date)?x.label:amt({...x,q:x.had})}</span></div>`).join('')}</div></div>`:''}
     <div class="card"><div class="sec-t"><h3>Check you have</h3><span class="sub">buy if low</span></div>
       <div class="chips">${sh.pantry.map(p=>`<span class="chip">${p}</span>`).join('')}</div>
-      ${firstSat?'<div class="sub">First shop of the month: also check rice, oats, protein powder, creatine, frozen prawns, frozen veg, tins and spices.</div>':''}</div>
+      ${firstSat?`<div class="sub">${isStart(s.date)?'Fresh start':'First shop of the month'}: also check rice, oats, protein powder, creatine, frozen prawns, frozen veg, tins and spices.</div>`:''}</div>
   </div>`;
 }
 
@@ -535,7 +572,7 @@ function renderPrep(){
       <ul>${pot.items.map(x=>`<li><b>${recipeAmt(x,f)}</b> ${x.n.toLowerCase()}</li>`).join('')}${pot.riceG?`<li><b>${pot.riceG*c.portions} g</b> rice to serve (in step 1)</li>`:''}</ul>
       <details open><summary>Method</summary><ol>${pot.steps.map(x=>`<li>${x}</li>`).join('')}</ol></details>
       <div class="sub">Portions go to: ${potWhere}.</div></div>`:''}
-    ${sauces.length?`<div class="card step"><h3>5. Sauces into jars</h3><ul>${sauces.map(k=>`<li><b>${SAUCE[k].name[0].toUpperCase()+SAUCE[k].name.slice(1)}:</b> ${SAUCE[k].r}</li>`).join('')}</ul></div>`:''}
+    ${sauces.length?`<div class="card step"><h3>5. One sauce for ${c.eaten.length===1?'the bowl':`the ${c.eaten.length} bowls`}</h3><ul>${sauces.map(k=>`<li><b>${SAUCE[k].name[0].toUpperCase()+SAUCE[k].name.slice(1)}:</b> ${SAUCE[k].r}</li>`).join('')}</ul><div class="sub">One batch, 2 tbsp per bowl.</div></div>`:''}
     ${c.eaten.length?`<div class="card step"><h3>6. Pack the boxes</h3><ul>${c.eaten.map(b=>{const ba=BASE[b.b],pr=PROT[b.p];
       return `<li><b>${fmt(b.day,{weekday:'short'})}:</b> ${ba.q} ${ba.label.replace(' (dry weight)',' (cooked)')}${b.noCook?'':' + 300 g veg'} + ${pr.q} ${pr.label} + 2 tbsp ${SAUCE[b.s].name}. Fresh on the day: ${b.f.map(x=>FRESH[x].label).join(', ')}.</li>`}).join('')}</ul>
       <div class="sub">Keep sauce in a small jar or a corner of the box, fresh veg and avocado separate.</div></div>`:''}
