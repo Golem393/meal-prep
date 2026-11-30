@@ -88,6 +88,14 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .progress{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
 .progress span{display:block;height:100%;background:var(--accent);transition:width .2s}
 .ghost{border:1px solid var(--line);background:transparent;border-radius:9px;padding:7px 12px;font-size:13px;cursor:pointer;color:var(--muted);align-self:flex-start}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.qty{display:flex;align-items:center;gap:6px;flex:none}
+.row .qty input{width:68px;height:38px;margin:0;font:inherit;font-size:16px;text-align:right;padding:0 8px}
+.qty input,.add-sel{border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+.qty input[aria-invalid]{border-color:var(--out);color:var(--out)}
+.qty .u{width:44px;font-size:13px;color:var(--muted)}
+.add-sel{width:100%;height:42px;font:inherit;font-size:16px;padding:0 10px}
+.add-sel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .step{display:flex;flex-direction:column;gap:6px}
 .step ul,.step ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px}
 details summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--accent)}
@@ -124,15 +132,19 @@ details[open] summary{margin-bottom:6px}
 <script>
 /* ---------- dates ---------- */
 const D=(y,m,d)=>new Date(y,m-1,d);
-// START is the day of the last reset: the first shop + prep, on any weekday. After it, Sun/Wed as usual.
-const START=D(2026,11,30), ANCHOR=D(2026,11,29);
+const ANCHOR=D(2026,11,29);
+/* DAY0 = day of the last reset (saved in the store), START = its first prep. After that, Sun/Wed as usual.
+   Saturday has no bowls left to prep, so a Saturday reset shops that day and preps on Sunday. */
+let DAY0,START;
+const setStart=day=>{DAY0=day;START=day.getDay()===6?add(day,1):day};
 const sod=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
 const add=(d,n)=>{const x=sod(d);x.setDate(x.getDate()+n);return x};
 const diff=(a,b)=>Math.round((sod(a)-sod(b))/864e5);
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fromIso=s=>{const [y,m,d]=s.split('-').map(Number);return D(y,m,d)};
 const fmt=(d,o={weekday:'short',day:'numeric',month:'short'})=>d.toLocaleDateString('en-GB',o);
 const fmtLong=d=>fmt(d,{weekday:'long',day:'numeric',month:'long'});
-const TODAY=sod(new Date());
+let TODAY=sod(new Date());
 
 /* ---------- data ---------- */
 const S={meat:'Meat & fish',veg:'Veg & fruit',chilled:'Dairy, eggs & chilled',dry:'Rice, tins & dry',frozen:'Frozen'};
@@ -253,26 +265,50 @@ const WEEKS=[
           B('wraps','tuna',['leaves','corn','pepper'],'Tuna tzatziki wraps',1)]}
 ];
 const FIXED_WEEK=[it('Skyr',1400,'g','chilled'),it('Milk',3,'L','chilled'),it('Bananas',14,'x','veg')];
-// What was at home on START. Used up prep by prep and taken off the shopping lists, until the date given.
-const STOCK=[
-  {n:'Eggs',u:'x',q:18,label:'18 eggs',until:D(2026,12,13)},
-  {n:'Carrots',u:'g',q:500,label:'5 carrots',until:D(2026,12,9)},
-  {n:'Spring onions',u:'x',q:6,label:'1 bunch',until:D(2026,12,4)},
-  {n:'Mixed leaves or Feldsalat',u:'g',q:125,label:'1 pack',until:D(2026,12,1),tip:'Goes off first: eat the rest as a side salad with dinner.'}
-];
 const FIXED_PANTRY=['Oats','Protein powder','Peanut butter','Nuts','Jam','Creatine'];
+
+/* ---------- stock data ---------- */
+// every ingredient the plan can put on a shopping list, always in the same unit
+const CATALOG=new Map();
+[...Object.values(BASE).flatMap(x=>x.items),...Object.values(PROT).flatMap(x=>x.items),...Object.values(FRESH),
+ ...Object.values(SAUCE).flatMap(x=>x.shop),...Object.values(POT).flatMap(x=>x.items),...Object.values(QUICK).flatMap(x=>x.items),
+ ...WEEKS.flatMap(w=>[...w.sunTray,...w.wedTray]).map(([n])=>it(n,0,'g',TRAY_SEC[n]||'veg')),...FIXED_WEEK
+].forEach(({n,u,s})=>{if(!CATALOG.has(n))CATALOG.set(n,{n,u,s})});
+// days an item counts as at home: by name, otherwise by section (0 = no limit)
+const KEEP={'Mixed leaves or Feldsalat':3,'Parsley':4,'Mushrooms':4,'Avocados':4,'Milk':7,'Eggs':14,'Large wraps':14,'Carrots':14,
+  'Ginger':14,'Lemons':14,'Limes':14,'Potatoes':21,'Onions':21,'Red onions':21,'Garlic':21};
+const KEEP_SEC={meat:2,veg:7,chilled:10,dry:0,frozen:0};
+const keepUntil=(n,day)=>{const k=KEEP[n]??KEEP_SEC[CATALOG.get(n).s];return k?iso(add(day,k)):null};
+const HINT={'Mixed leaves or Feldsalat':'1 pack ≈ 125 g','Spring onions':'1 bunch ≈ 6','Garlic':'1 bulb ≈ 10 cloves'};
+const TIP={'Mixed leaves or Feldsalat':'Goes off first: eat the rest as a side salad with dinner.'};
+// veg planned in grams but counted in pieces is typed in as pieces
+const unitOf=x=>x.u==='g'&&APPROX[x.n]?{f:APPROX[x.n],l:'pcs'}:{f:1,l:{g:'g',L:'L',tin:'tins',clove:'cloves',bunch:'bunch'}[x.u]||'pcs'};
+const round1=q=>Math.round(q*10)/10;
+const FIRST_RESET='2026-11-30';
+const FIRST_STOCK=[{n:'Eggs',u:'x',q:18,until:'2026-12-13'},{n:'Carrots',u:'g',q:500,until:'2026-12-09'},
+  {n:'Spring onions',u:'x',q:6,until:'2026-12-04'},{n:'Mixed leaves or Feldsalat',u:'g',q:125,until:'2026-12-01'}];
 
 /* ---------- storage ---------- */
 const KEY='mealprep.v1';
-let store={skip:{},chk:{}};
-try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);store={skip:p.skip||{},chk:p.chk||{},reset:p.reset}}}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
-// first open after a reset: drop old shopping ticks and eating-out marks from before START
-if(store.reset!==iso(START)){
-  store.chk={};store.reset=iso(START);
-  Object.keys(store.skip).forEach(k=>{if(k.slice(0,10)<iso(START))delete store.skip[k]});
-  save();
+// reset: day of the last reset. stock: {prep day: what is at home before that prep}
+let store={skip:{},chk:{},reset:null,stock:null};
+const isDay=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s);
+function readStock(o){
+  if(!o||typeof o!=='object')return null;
+  const out={};
+  Object.keys(o).filter(k=>isDay(k)&&Array.isArray(o[k])).forEach(k=>{
+    out[k]=o[k].filter(x=>x&&CATALOG.has(x.n)&&Number.isFinite(x.q)&&x.q>0)
+      .map(x=>({n:x.n,u:CATALOG.get(x.n).u,q:x.q,until:isDay(x.until)?x.until:null}))});
+  return out;
 }
+try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);
+  store={skip:p.skip||{},chk:p.chk||{},reset:isDay(p.reset)?p.reset:null,stock:readStock(p.stock)}}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+// a reset drops all shopping ticks and the eating-out marks from before that day
+const clearBefore=day=>{store.chk={};Object.keys(store.skip).forEach(k=>{if(k.slice(0,10)<day)delete store.skip[k]})};
+if(!store.reset){clearBefore(FIRST_RESET);store.reset=FIRST_RESET}
+if(!store.stock)store.stock={[FIRST_RESET]:FIRST_STOCK};
+setStart(fromIso(store.reset));save();
 const isSkip=k=>!!store.skip[k];
 
 /* ---------- plan logic ---------- */
@@ -281,7 +317,9 @@ const isStart=d=>iso(d)===iso(START);
 const isSessionDay=d=>isStart(d)||((d.getDay()===0||d.getDay()===3)&&sod(d)>=START);
 const nextSession=d=>add(d,d.getDay()<3?3-d.getDay():7-d.getDay());
 const prevSession=d=>{if(sod(d)<=START)return add(START,-1);const p=add(d,d.getDay()===0?-4:-3);return p<START?START:p};
-const shopDate=d=>d.getDay()===0?add(d,-1):sod(d);
+const shopDate=d=>isStart(d)?DAY0:d.getDay()===0?add(d,-1):sod(d);
+// The night after a Sun/Wed prep needs a frozen portion. Right after a reset there is none: fried rice instead.
+const isGap=d=>(START.getDay()===0||START.getDay()===3)&&iso(d)===iso(add(START,1));
 
 function session(date){
   date=sod(date);
@@ -296,7 +334,7 @@ function session(date){
   const nights=(type==='sun'?[0,2,4]:[3,5,8]).map(n=>add(sun,n));
   const dinners=[date,...nights.filter(n=>n>date)].map(d=>({date:d,frozen:iso(d)===iso(nights[2])}));
   const extras=[];
-  if(iso(date)==='2026-11-25'){const day=D(2026,11,26);extras.push({...QUICK.friedrice,day,key:iso(day)+'|dinner'})}
+  if(isGap(add(date,1))){const day=add(date,1);extras.push({...QUICK.friedrice,day,key:iso(day)+'|dinner'})}
   return {date,type,week:weekIdx(sun)+1,bowls,potKey:type==='sun'?w.sunPot:w.wedPot,
     dinners,tray:type==='sun'?w.sunTray:w.wedTray,trayBowls:half.filter(b=>!b.noCook).length,extras};
 }
@@ -346,11 +384,11 @@ function bowlNums(b){
 }
 function mealsFor(d){
   d=sod(d);const dw=d.getDay();const out={lunch:{kind:'none'},dinner:{kind:'none'}};
-  if(d<START)return out;
+  if(d<DAY0)return out;
   if(dw===0||isStart(d))out.lunch={kind:'free'};
   else{const e=SIM.byKey[iso(d)+'|lunch'];if(e)out.lunch={kind:'bowl',bowl:e.slot,s:e.r.s}}
   const key=iso(d)+'|dinner';
-  if(iso(d)==='2026-11-26'){out.dinner={kind:'quick',q:QUICK.friedrice,key};return out}
+  if(isGap(d)){out.dinner={kind:'quick',q:QUICK.friedrice,key};return out}
   if(dw===6){out.dinner={kind:'pasta',key};return out}
   const e=SIM.byKey[key];
   if(!e){if(dw===1||dw===4)out.dinner={kind:'freezer',pot:null,key};return out}
@@ -367,7 +405,7 @@ function trayNames(s){return s.tray.map(t=>t[0].toLowerCase()).join(', ')}
 function needs(s){
   const c=calc(s),map=new Map(),pantry=new Set(['Oil','Salt & pepper']);
   const addI=(x,f,forLabel)=>{const q=x.q*f;if(q<=0)return;const k=x.n+'|'+x.u;
-    const e=map.get(k)||{n:x.n,u:x.u,s:x.s,q:0,for:new Set()};e.q+=q;if(forLabel)e.for.add(forLabel);map.set(k,e)};
+    const e=map.get(k)||{n:x.n,u:x.u,s:x.s,q:0,for:new Set()};e.q=x.u==='piece'?Math.max(e.q,q):e.q+q;if(forLabel)e.for.add(forLabel);map.set(k,e)};
   const sauces=new Set();
   c.eaten.forEach(b=>{const lbl=fmt(b.day,{weekday:'short'})+' lunch';
     BASE[b.b].items.forEach(x=>addI(x,1,lbl));PROT[b.p].items.forEach(x=>addI(x,1,lbl));
@@ -378,25 +416,34 @@ function needs(s){
     if(c.pot.riceG)addI(it('Jasmine rice',c.pot.riceG*c.portions,'g','dry'),1,c.pot.name);
     c.pot.pantry.forEach(p=>pantry.add(p))}
   c.extras.forEach(x=>{x.items.forEach(i=>addI(i,1,x.name));x.pantry.forEach(p=>pantry.add(p))});
-  if(s.type==='sun'){const f=(7-s.date.getDay())/7;FIXED_WEEK.forEach(x=>addI(x,f,'breakfast & shake'));FIXED_PANTRY.forEach(p=>pantry.add(p))}
+  if(s.type==='sun'||isStart(s.date)){const f=(7-s.date.getDay())/7;FIXED_WEEK.forEach(x=>addI(x,f,'breakfast & shake'));FIXED_PANTRY.forEach(p=>pantry.add(p))}
   return {map,pantry,c};
 }
+const stillGood=(x,date)=>x.q>1e-6&&(!x.until||x.until>=iso(date));
 /* Take from the stock what this prep needs; changes both the stock and the needs */
 function takeStock(stock,map,date){
-  return stock.filter(x=>x.q>0&&x.until>=date).map(x=>{
+  return stock.filter(x=>stillGood(x,date)).map(x=>{
     const e=map.get(x.n+'|'+x.u),had=x.q,use=e?Math.min(x.q,e.q):0;
-    if(use){x.q-=use;e.q-=use;if(e.q>0)e.home=use}
+    if(use){x.q-=use;e.q-=use;if(e.q>1e-6)e.home=use}
     return {...x,had,use,for:use?[...e.for]:[]}});
 }
+/* At home on a day, before any prep that day: the last saved list minus what the preps since then used */
+function stockOn(date){
+  const k=Object.keys(store.stock).filter(k=>k<=iso(date)).sort().pop();
+  if(!k)return [];
+  const stock=store.stock[k].map(x=>({...x}));
+  for(let d=firstSession(fromIso(k),false);d<date;d=nextSession(d))takeStock(stock,needs(session(d)).map,d);
+  return stock.filter(x=>stillGood(x,date));
+}
 function shopping(s){
-  const stock=STOCK.map(x=>({...x}));
-  for(let d=START;d<s.date;d=nextSession(d))takeStock(stock,needs(session(d)).map,d);
+  const stock=stockOn(s.date);
   const {map,pantry,c}=needs(s),home=takeStock(stock,map,s.date);
   const groups={};SEC_ORDER.forEach(k=>groups[k]=[]);
-  [...map.values()].filter(e=>e.q>0).forEach(e=>groups[e.s].push(e));
+  [...map.values()].filter(e=>e.q>1e-6).forEach(e=>groups[e.s].push(e));
   SEC_ORDER.forEach(k=>groups[k].sort((a,b)=>a.n.localeCompare(b.n)));
   return {groups,pantry:[...pantry].sort(),c,home};
 }
+const stockAmt=(x,q)=>{const u=unitOf(x);return x.u==='g'?`${Math.round(q)} g`+(u.f>1?` · ≈${round1(q/u.f)}`:''):`${round1(q)}`+(u.l==='pcs'?'':' '+(q===1?u.l.replace(/s$/,''):u.l))};
 function amt(e){
   const q=e.q;
   if(e.u==='g'){if(q>=1000)return (Math.round(q/100)/10)+' kg';const g=q>=50?Math.round(q/10)*10:Math.round(q);
@@ -420,7 +467,7 @@ function recipeAmt(x,f){
 }
 
 /* ---------- render: today ---------- */
-let view='today', selDay=TODAY<START?START:TODAY, shopS=null, prepS=null;
+let view='today', selDay=TODAY<DAY0?DAY0:TODAY, shopS=null, prepS=null, askReset=false, edit=null;
 function firstShopSession(){let s=START;while(shopDate(s)<TODAY)s=nextSession(s);return s}
 function firstPrepSession(){let s=START;while(s<TODAY)s=nextSession(s);return s}
 shopS=firstShopSession();prepS=firstPrepSession();
@@ -486,7 +533,7 @@ function renderToday(){
   if(qk)notes.push('Tonight: move <b>100 g prawns</b> to the fridge for tomorrow\'s fried rice.');
   const shopFor=[d,add(d,1)].find(x=>isSessionDay(x)&&iso(shopDate(x))===iso(d));
   const days=[...Array(7)].map((_,i)=>add(wkStart,i));
-  const canPrev=add(wkStart,-1)>=add(START,-START.getDay());
+  const canPrev=add(wkStart,-1)>=add(DAY0,-DAY0.getDay());
   document.getElementById('v-today').innerHTML=`
   <div class="wrap">
     <div class="head"><div><div class="eyebrow">${d<START?'':'Rotation week '+(weekIdx(d.getDay()===0?d:add(d,-d.getDay()))+1)+' of 3'}</div><h1>${fmtLong(d)}</h1></div>
@@ -503,27 +550,60 @@ function renderToday(){
     <div class="meal fixed"><div class="meal-h"><span class="meal-t">Afternoon shake</span><span class="kc">~750 kcal · 50 g protein</span></div>
       <div class="sub">400 ml milk, 1 scoop protein, 1 banana, 20 g peanut butter, 40 g oats</div></div>
     ${dinnerCard(m)}
+    ${askReset?`<div class="card"><h3>Start over from today, ${fmt(TODAY)}?</h3>
+      <div class="sub">${TODAY.getDay()===6?'Shop today, prep tomorrow.':'Shop and prep today.'} After that it's Wednesday and Sunday again.</div>
+      <div class="sub">This counts all cooked and frozen meals as eaten and clears your shopping ticks and older eating-out marks. Eating-out marks from today on stay. Next, you check what you still have at home.</div>
+      <div class="btns"><button class="link-btn" data-act="reset-yes">Reset plan</button><button class="ghost" data-act="reset-no">Cancel</button></div></div>`
+    :'<button class="ghost" data-act="reset-ask">Reset plan</button>'}
+  </div>`;
+}
+
+/* ---------- render: stock editor ---------- */
+const untilText=x=>[HINT[x.n],x.until?`counted until ${fmt(fromIso(x.until))}`:''].filter(Boolean).join(' · ');
+function openEdit(date){
+  edit={id:iso(date),date,before:JSON.stringify(store.stock),
+    items:stockOn(date).map(x=>({...x,q0:x.q,until0:x.until}))};
+}
+// Saved on every change. Newer info wins, so lists saved for later preps are dropped.
+function saveEdit(){
+  Object.keys(store.stock).forEach(k=>{if(k>=edit.id)delete store.stock[k]});
+  store.stock[edit.id]=edit.items.filter(x=>x.q>0).map(({n,u,q,until})=>({n,u,q,until}));
+  save();
+}
+function renderEdit(){
+  const has=new Set(edit.items.map(x=>x.n));
+  document.getElementById('v-shop').innerHTML=`
+  <div class="wrap">
+    <div><div class="eyebrow">Before the prep on ${fmt(edit.date)}</div><h1>What's at home</h1></div>
+    <div class="sub">Enter what you have before you cook. It comes off this shopping list, and whatever is left comes off the next ones. After the "counted until" date, the app plans to buy it again.</div>
+    <div class="card">${edit.items.length?`<div>${edit.items.map((x,i)=>`<div class="row"><span class="nm">${x.n}<span class="for" id="until-${i}">${untilText(x)}</span></span>
+      <span class="qty"><input type="text" inputmode="decimal" autocomplete="off" data-qty="${i}" value="${x.q>0?round1(x.q/unitOf(x).f):''}" placeholder="0" aria-label="${x.n}, ${unitOf(x).l}"><span class="u">${unitOf(x).l}</span>
+      <button class="icon-btn" data-act="stock-del" data-i="${i}" aria-label="Remove ${x.n}">×</button></span></div>`).join('')}</div>`:'<div class="empty">Nothing at home yet.</div>'}
+      <select class="add-sel" data-addsel aria-label="Add an item"><option value="">+ Add an item…</option>${SEC_ORDER.map(k=>`<optgroup label="${S[k]}">${
+        [...CATALOG.values()].filter(x=>x.s===k&&!has.has(x.n)).sort((a,b)=>a.n.localeCompare(b.n)).map(x=>`<option>${x.n}</option>`).join('')}</optgroup>`).join('')}</select></div>
+    <div class="btns"><button class="link-btn" data-act="stock-done">Done</button><button class="ghost" data-act="stock-cancel">Undo changes</button>${edit.items.length?'<button class="ghost" data-act="stock-clear">Remove all</button>':''}</div>
   </div>`;
 }
 
 /* ---------- render: shop ---------- */
 function renderShop(){
+  if(edit)return renderEdit();
   const s=session(shopS),sd=shopDate(shopS),sh=shopping(s),id=iso(shopS);
   let total=0,done=0;
   const rows=SEC_ORDER.filter(k=>sh.groups[k].length).map(k=>`<div class="card"><h3>${S[k]}</h3><div>${sh.groups[k].map(e=>{
       const ck=`${id}|${e.n}`,on=!!store.chk[ck];total++;if(on)done++;const fid='c'+btoa(unescape(encodeURIComponent(ck))).replace(/[^a-z0-9]/gi,'');
-      return `<div class="row${on?' done':''}"><input type="checkbox" id="${fid}" data-chk="${ck}" ${on?'checked':''}><label for="${fid}"><span class="nm">${e.n}<span class="for">${[...e.for].join(', ')}${e.home?` · on top of the ${amt({...e,q:e.home})} at home`:''}</span></span><span class="amt">${amt(e)}</span></label></div>`}).join('')}</div></div>`).join('');
+      return `<div class="row${on?' done':''}"><input type="checkbox" id="${fid}" data-chk="${ck}" ${on?'checked':''}><label for="${fid}"><span class="nm">${e.n}<span class="for">${[...e.for].join(', ')}${e.home?` · on top of the ${stockAmt(e,e.home)} at home`:''}</span></span><span class="amt">${amt(e)}</span></label></div>`}).join('')}</div></div>`).join('');
   const firstSat=s.type==='sun'&&(sd.getDate()<=7||isStart(s.date));
   document.getElementById('v-shop').innerHTML=`
   <div class="wrap">
     <div class="head"><div><div class="eyebrow">${iso(sd)===iso(TODAY)?'Today':fmt(sd,{weekday:'long'})} · for ${fmt(s.date,{weekday:'long'})} prep</div><h1>${fmt(sd,{day:'numeric',month:'long'})}</h1></div>
       <div class="navbtns"><button class="icon-btn" data-shop="-1" aria-label="Previous list" ${prevSession(shopS)>=START?'':'disabled'}>‹</button><button class="icon-btn" data-shop="1" aria-label="Next list">›</button></div></div>
-    <div class="sub">${sh.c.eaten.length} ${sh.c.eaten.length===1?'bowl':'bowls'} (${bowlDays(s)}), ${sh.c.portions?`${sh.c.pot.name.toLowerCase()} (${sh.c.portions} portions)`:'no dinner pot'}${s.type==='sun'?', plus the week\'s breakfast and shake':''}.${sh.c.inL.length+sh.c.inD.length?` Leftovers in the freezer cover ${sh.c.inL.length+sh.c.inD.length} ${sh.c.inL.length+sh.c.inD.length===1?'meal':'meals'}, so this list is smaller.`:' Normal quantities. Eating out later just leaves a portion for the next prep.'}</div>
+    <div class="sub">${sh.c.eaten.length} ${sh.c.eaten.length===1?'bowl':'bowls'} (${bowlDays(s)}), ${sh.c.portions?`${sh.c.pot.name.toLowerCase()} (${sh.c.portions} portions)`:'no dinner pot'}${s.type==='sun'||isStart(s.date)?', plus breakfast and shake until Saturday':''}.${sh.c.inL.length+sh.c.inD.length?` Leftovers in the freezer cover ${sh.c.inL.length+sh.c.inD.length} ${sh.c.inL.length+sh.c.inD.length===1?'meal':'meals'}, so this list is smaller.`:' Normal quantities. Eating out later just leaves a portion for the next prep.'}</div>
     <div class="total"><span class="sub">${done} of ${total} in the basket</span><button class="ghost" data-reset="${id}">Untick all</button></div>
     <div class="progress" aria-hidden="true"><span style="width:${total?done/total*100:0}%"></span></div>
     ${rows}
-    ${sh.home.length?`<div class="card"><div class="sec-t"><h3>Already at home</h3><span class="sub">not on the list</span></div><div>${sh.home.map(x=>
-      `<div class="row"><span class="nm">${x.n==='Mixed leaves or Feldsalat'?'Feldsalat':x.n}<span class="for">${x.use?`Uses ${amt({...x,q:x.use})}: ${x.for.join(', ')}.`:'Not needed for this prep.'}${x.tip?' '+x.tip:''}</span></span><span class="amt">${isStart(s.date)?x.label:amt({...x,q:x.had})}</span></div>`).join('')}</div></div>`:''}
+    ${sh.home.length||s.date>=TODAY?`<div class="card"><div class="sec-t"><h3>Already at home</h3>${s.date>=TODAY?'<button class="ghost" data-act="stock-edit">Edit</button>':''}</div>${sh.home.length?`<div>${sh.home.map(x=>
+      `<div class="row"><span class="nm">${x.n}<span class="for">${x.use?`Uses ${stockAmt(x,x.use)}: ${x.for.join(', ')}.`:'Not needed for this prep.'}${TIP[x.n]&&x.q>1e-6?' '+TIP[x.n]:''}</span></span><span class="amt">${stockAmt(x,x.had)}</span></div>`).join('')}</div>`:'<div class="sub">Nothing saved. Tap Edit to add what you have, and it comes off the list.</div>'}</div>`:''}
     <div class="card"><div class="sec-t"><h3>Check you have</h3><span class="sub">buy if low</span></div>
       <div class="chips">${sh.pantry.map(p=>`<span class="chip">${p}</span>`).join('')}</div>
       ${firstSat?`<div class="sub">${isStart(s.date)?'Fresh start':'First shop of the month'}: also check rice, oats, protein powder, creatine, frozen prawns, frozen veg, tins and spices.</div>`:''}</div>
@@ -586,13 +666,49 @@ function render(){
   ['today','shop','prep'].forEach(v=>{document.getElementById('v-'+v).hidden=v!==view;document.getElementById('t-'+v).setAttribute('aria-selected',v===view)});
   if(view==='today')renderToday();else if(view==='shop')renderShop();else renderPrep();
 }
+function resetPlan(){
+  buildSim(add(TODAY,14));
+  const left=stockOn(TODAY); // worked out on the old plan, before START moves
+  store.reset=iso(TODAY);clearBefore(store.reset);setStart(TODAY);
+  store.stock={[iso(START)]:left};save();
+  selDay=TODAY;shopS=prepS=START;askReset=false;view='shop';
+  buildSim(add(START,14));openEdit(START);
+}
+function act(a,t){
+  const top=()=>{render();window.scrollTo(0,0)};
+  if(a==='reset-ask'){TODAY=sod(new Date());askReset=true;render();window.scrollTo(0,document.body.scrollHeight)}
+  else if(a==='reset-no'){askReset=false;render()}
+  else if(a==='reset-yes'){TODAY=sod(new Date());resetPlan();top()}
+  else if(a==='stock-edit'){openEdit(shopS);top()}
+  else if(a==='stock-done'){edit=null;top()}
+  else if(a==='stock-cancel'){store.stock=JSON.parse(edit.before);save();edit=null;top()}
+  else if(a==='stock-del'){edit.items.splice(Number(t.dataset.i),1);saveEdit();render()}
+  else if(a==='stock-clear'){edit.items=[];saveEdit();render()}
+}
+document.addEventListener('input',e=>{
+  const i=e.target.dataset&&e.target.dataset.qty;if(i===undefined||!edit)return;
+  const x=edit.items[i],v=e.target.value.trim().replace(',','.');
+  if(v&&!/^\d*\.?\d+$|^\d+\.$/.test(v)){e.target.setAttribute('aria-invalid','true');return}
+  e.target.removeAttribute('aria-invalid');
+  x.q=(Number(v)||0)*unitOf(x).f;
+  x.until=x.q>x.q0?keepUntil(x.n,edit.date):x.until0; // more than before = bought new
+  document.getElementById('until-'+i).textContent=untilText(x);
+  saveEdit();
+});
+document.addEventListener('change',e=>{
+  if(!e.target.matches('[data-addsel]')||!e.target.value||!edit)return;
+  const c=CATALOG.get(e.target.value),until=keepUntil(c.n,edit.date);
+  edit.items.push({n:c.n,u:c.u,q:0,until,q0:0,until0:until});render();
+  const el=document.querySelector(`[data-qty="${edit.items.length-1}"]`);if(el)el.focus();
+});
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.view){view=t.dataset.view;render();window.scrollTo(0,0);return}
-  if(t.dataset.day){const [y,m,d]=t.dataset.day.split('-').map(Number);selDay=D(y,m,d);render();return}
-  if(t.dataset.wk){const nd=add(selDay,7*Number(t.dataset.wk));selDay=nd<START?START:nd;render();return}
+  if(t.dataset.act){act(t.dataset.act,t);return}
+  if(t.dataset.view){edit=null;askReset=false;view=t.dataset.view;render();window.scrollTo(0,0);return}
+  if(t.dataset.day){selDay=fromIso(t.dataset.day);render();return}
+  if(t.dataset.wk){const nd=add(selDay,7*Number(t.dataset.wk));selDay=nd<DAY0?DAY0:nd;render();return}
   if(t.dataset.skip){const k=t.dataset.skip;if(store.skip[k])delete store.skip[k];else store.skip[k]=1;save();render();return}
-  if(t.dataset.go){const [y,m,d]=t.dataset.sess.split('-').map(Number);const sd=D(y,m,d);if(t.dataset.go==='shop')shopS=sd;else prepS=sd;view=t.dataset.go;render();window.scrollTo(0,0);return}
+  if(t.dataset.go){const sd=fromIso(t.dataset.sess);askReset=false;if(t.dataset.go==='shop')shopS=sd;else prepS=sd;view=t.dataset.go;render();window.scrollTo(0,0);return}
   if(t.dataset.shop){shopS=Number(t.dataset.shop)>0?nextSession(shopS):prevSession(shopS);render();return}
   if(t.dataset.prep){prepS=Number(t.dataset.prep)>0?nextSession(prepS):prevSession(prepS);render();return}
   if(t.dataset.reset){const p=t.dataset.reset+'|';Object.keys(store.chk).forEach(k=>{if(k.startsWith(p))delete store.chk[k]});save();render();return}
